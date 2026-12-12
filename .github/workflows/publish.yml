@@ -6,7 +6,7 @@ on:
   repository_dispatch:
     types: [addon-released]
   schedule:
-    - cron: '7 * * * *'   # hourly: picks up releases when no dispatch token is configured in the addon repos
+    - cron: '17 */6 * * *'   # every 6 h: picks up releases when no dispatch token is configured in the addon repos
   push:
     branches: [main]
     paths: ['repository.ddimension/**', 'scripts/**', '.github/workflows/publish.yml']
