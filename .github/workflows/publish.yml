@@ -1,0 +1,63 @@
+# Builds the Kodi repository from the latest GitHub Releases of the addons and deploys it to GitHub Pages.
+name: Publish repository
+
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [addon-released]
+  schedule:
+    - cron: '7 * * * *'   # hourly: picks up releases when no dispatch token is configured in the addon repos
+  push:
+    branches: [main]
+    paths: ['repository.ddimension/**', 'scripts/**', '.github/workflows/publish.yml']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  ADDON_REPOS: ddimension/pvr.hts ddimension/inputstream.whep
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download the latest release zips
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p ../zips
+          for r in $ADDON_REPOS; do
+            echo "== $r: $(gh release view --repo "$r" --json tagName --jq .tagName)"
+            gh release download --repo "$r" --pattern '*.zip' --dir ../zips
+          done
+          ls -l ../zips
+
+      - name: Generate the repository
+        run: python3 scripts/generate.py ../zips site
+
+      - name: Show addons.xml
+        run: cat site/piers/addons.xml.md5; echo; grep -E '<addon id|^  version=|^  id=' site/piers/addons.xml | head -20; find site -type f | sort
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
